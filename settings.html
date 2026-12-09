@@ -36,6 +36,73 @@
               <div class="range-limits" aria-hidden="true"><span>10%</span><span>100%</span></div>
             </div>
           </section>
+          <section aria-labelledby="custom-title">
+            <h2 id="custom-title">主题装扮与彩蛋</h2>
+            <label class="switch-row">
+              主题套装
+              <select id="custom-theme">
+                <option value="classic">原版默认</option>
+                <option value="christmas">圣诞冬日</option>
+                <option value="cool">酷盖墨镜</option>
+                <option value="worker">打工人咖啡</option>
+              </select>
+            </label>
+            <label class="switch-row">
+              头饰微调
+              <select id="custom-head-acc">
+                <option value="none">无</option>
+                <option value="santaHat">圣诞帽</option>
+                <option value="cap">黑金鸭舌帽</option>
+              </select>
+            </label>
+            <label class="switch-row">
+              面部 / 颈部配饰
+              <select id="custom-neck-acc">
+                <option value="none">无</option>
+                <option value="scarf">红白围巾</option>
+                <option value="sunglasses">酷炫墨镜</option>
+                <option value="glassesBadge">黑框眼镜 + 工牌</option>
+              </select>
+            </label>
+            <label class="switch-row">
+              键盘皮肤
+              <select id="custom-kb-skin">
+                <option value="default">原版默认</option>
+                <option value="christmas">圣诞红金</option>
+                <option value="obsidian">黑金酷炫</option>
+                <option value="wood">复古木质</option>
+              </select>
+            </label>
+            <label class="switch-row">
+              桌角小摆件
+              <select id="custom-desk-prop">
+                <option value="none">无</option>
+                <option value="snowGlobe">圣诞雪球</option>
+                <option value="coolDuck">墨镜小鸭</option>
+                <option value="icedCoffee">冰美式</option>
+              </select>
+            </label>
+            <label class="switch-row">打字彩蛋（快捷气泡 / 双击表情）<input type="checkbox" id="custom-easter-eggs"></label>
+            <label class="switch-row">双熊定时探班<input type="checkbox" id="custom-cameo"></label>
+            <label class="switch-row">喝水 / 久坐提醒<input type="checkbox" id="custom-reminder"></label>
+            <label class="switch-row">
+              提醒间隔（分钟）
+              <select id="custom-reminder-minutes">
+                <option value="15">15 分钟</option>
+                <option value="30">30 分钟</option>
+                <option value="45">45 分钟</option>
+                <option value="60">60 分钟</option>
+                <option value="90">90 分钟</option>
+              </select>
+            </label>
+            <div class="switch-row">
+              <span>快速体验</span>
+              <div style="display:flex;gap:8px;">
+                <button type="button" id="custom-summon-cameo">喊来探班</button>
+                <button type="button" id="custom-test-reminder">测试提醒</button>
+              </div>
+            </div>
+          </section>
           <section aria-labelledby="window-title">
             <h2 id="window-title">窗口</h2>
             <label class="switch-row">始终置顶<input type="checkbox" name="alwaysOnTop"></label>

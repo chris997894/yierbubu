@@ -1,6 +1,7 @@
 import './petMenu.css';
 import type { Character } from './bearScene';
 import { tauri, type PetPreferences } from './desktopApi';
+import { broadcastCustomAction } from './customization';
 
 interface PetMenuState {
   paused: boolean;
@@ -9,9 +10,13 @@ interface PetMenuState {
 
 const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
 const pause = document.querySelector<HTMLButtonElement>('#pause')!;
+const summonCameo = document.querySelector<HTMLButtonElement>('#summon-cameo');
 
 function applyCharacter(character: Character) {
   document.documentElement.dataset.character = character;
+  if (summonCameo) {
+    summonCameo.textContent = character === '一二' ? '喊布布来探班' : '喊一二来探班';
+  }
 }
 
 async function refresh() {
@@ -32,7 +37,14 @@ function dismiss(action?: string) {
 }
 
 for (const item of items) {
-  item.addEventListener('click', () => dismiss(item.dataset.action));
+  item.addEventListener('click', () => {
+    if (item.dataset.action === 'summonCameo') {
+      broadcastCustomAction('summonCameo');
+      dismiss();
+      return;
+    }
+    dismiss(item.dataset.action);
+  });
 }
 document.addEventListener('keydown', event => {
   const current = items.indexOf(document.activeElement as HTMLButtonElement);

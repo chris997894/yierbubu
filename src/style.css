@@ -94,6 +94,64 @@ h1 {
   accent-color: #865a49;
 }
 
+.custom-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid #dfd3c9;
+  border-radius: 16px;
+  background: #faf7f3;
+}
+
+.toolbar-row,
+.toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.toolbar-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.toolbar-field select {
+  padding: 4px 7px;
+  border: 1px solid #cdbfb4;
+  border-radius: 8px;
+  background: #fffdfa;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.toolbar-actions button {
+  padding: 5px 10px;
+  border: 1px solid #d5c5b8;
+  border-radius: 999px;
+  background: #fffdfa;
+  color: #48241c;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, transform 100ms ease;
+}
+
+.toolbar-actions button:hover {
+  background: #f5ebe3;
+}
+
+.toolbar-actions button:active {
+  transform: scale(0.97);
+}
+
 .scene-stage {
   position: relative;
   container-type: inline-size;
@@ -184,7 +242,8 @@ h1 {
 }
 
 .desktop-pet .bear-hint,
-.desktop-pet .scene-header {
+.desktop-pet .scene-header,
+.desktop-pet .custom-toolbar {
   display: none;
 }
 

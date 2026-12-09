@@ -4,7 +4,20 @@ import {
   type KeyboardLayout, type KeyPlacement,
 } from './keyboard';
 import { mouseGripPoint, mouseHomeFor, type MousePosition } from './mouse';
-import { drawBearScene, drawSceneChair, scene, type Character, type HeadHitArea, type HeadRubMotion, type PawMotion } from './bearScene';
+import {
+  drawBearScene, drawSceneChair, scene, type Character, type HeadHitArea, type HeadRubMotion, type PawMotion,
+  type SceneExtras,
+} from './bearScene';
+import {
+  applyThemePreset, loadCustomSettings, saveCustomSettings, subscribeCustomMessages,
+  type CustomSettings, type DeskProp, type FaceNeckAccessory, type HeadAccessory, type KeyboardSkin, type ThemePreset,
+} from './customization';
+import type { CustomExpressionKind, CustomExpressionState } from './accessories';
+import {
+  drawFloatingBubbles, drawHealthReminder, drawParticles, drawPartnerCameo,
+  pickCameoKind, pickCopyPastePhrase, pickEnterPhrase, spawnParticles,
+  type FloatingBubble, type HealthReminderState, type PartnerCameo, type Rect, type ReminderKind, type SceneParticle,
+} from './easterEggs';
 import { drawFishingFrame, fishingEntryFrame, fishingFrameMs } from './fishing';
 import { fishingChairMotion, fishingEnterMs, fishingHandoff } from './fishingChairMotion';
 import { smoothStep } from './drawUtils';
@@ -39,6 +52,11 @@ const windowDragThreshold = 4;
 const rapidKeyGapMs = 300;
 const sweatDelayMs = 3_000;
 const sweatFadeMs = 240;
+const bubbleCooldownMs = 15_000;
+const expressionDurationMs = 3_800;
+const cameoDurationMs = 7_000;
+const cameoMinIntervalMs = 180_000;
+const cameoMaxIntervalMs = 300_000;
 const fishingExitMs = 1_340;
 const fishingCycleStartMs = fishingEnterMs * fishingHandoff;
 const fishingEntryOffsetMs = 62;
@@ -245,11 +263,19 @@ async function startBearScene(
   let nativeFramePending = false;
   let nativeFrameDirty = false;
   let projectionEnabled = projectionControl.checked;
+  let customSettings: CustomSettings = loadCustomSettings();
   const depths = new Map<KeyPlacement, number>();
   const initialLayout: KeyboardLayout = layoutControl && isKeyboardLayout(layoutControl.value)
     ? layoutControl.value : defaultKeyboardLayout;
   const mouse = { ...mouseHomeFor(initialLayout) };
-  const workstation = { pressDepths: depths, mouse, devicesFacePet: false, keyboardLayout: initialLayout };
+  const workstation = {
+    pressDepths: depths,
+    mouse,
+    devicesFacePet: false,
+    keyboardLayout: initialLayout,
+    keyboardSkin: customSettings.keyboardSkin,
+    deskProp: customSettings.deskProp,
+  };
   let character = syncCharacter();
 
   function applySceneOpacity(): void {
@@ -381,6 +407,172 @@ async function startBearScene(
   let idleTimer: number | undefined;
   let idleTimerAt = Infinity;
   let fishingFrameVisible = false;
+
+  // Custom easter eggs, expressions, partner cameo & health reminders
+  const floatingBubbles: FloatingBubble[] = [];
+  const particles: SceneParticle[] = [];
+  const heldModifiers = new Set<string>();
+  let lastShortcutBubbleAt = -Infinity;
+  let lastSnowAt = -Infinity;
+  let customExpression: CustomExpressionState | null = null;
+  let expressionIndex = 0;
+  let activeCameo: PartnerCameo | null = null;
+  let cameoHitRect: Rect | null = null;
+  let cameoTimer: number | undefined;
+  let activeReminder: HealthReminderState | null = null;
+  let reminderHitRect: Rect | null = null;
+  let reminderTimer: number | undefined;
+  let nextReminderKind: ReminderKind = 'water';
+
+  function hasLiveVisualFX(): boolean {
+    return floatingBubbles.length > 0
+      || particles.length > 0
+      || activeCameo !== null
+      || activeReminder !== null
+      || customExpression !== null
+      || customSettings.headAccessory !== 'none'
+      || customSettings.faceNeckAccessory === 'scarf'
+      || customSettings.faceNeckAccessory === 'sunglasses'
+      || customSettings.deskProp !== 'none';
+  }
+
+  function scheduleCameoTimer(): void {
+    window.clearTimeout(cameoTimer);
+    cameoTimer = undefined;
+    if (!customSettings.cameoEnabled || document.hidden || exitStartedAt !== null) return;
+    const wait = cameoMinIntervalMs + Math.random() * (cameoMaxIntervalMs - cameoMinIntervalMs);
+    cameoTimer = window.setTimeout(() => {
+      cameoTimer = undefined;
+      if (customSettings.cameoEnabled && !document.hidden && exitStartedAt === null && !characterSwitch) {
+        triggerPartnerCameo();
+      }
+      scheduleCameoTimer();
+    }, wait);
+  }
+
+  function triggerPartnerCameo(): void {
+    const partner: Character = character === '一二' ? '布布' : '一二';
+    activeCameo = {
+      partner,
+      kind: pickCameoKind(),
+      startedAt: performance.now(),
+      durationMs: cameoDurationMs,
+    };
+    scheduleMotion();
+  }
+
+  function scheduleReminderTimer(): void {
+    window.clearTimeout(reminderTimer);
+    reminderTimer = undefined;
+    if (!customSettings.reminderEnabled || document.hidden || exitStartedAt !== null) return;
+    const waitMs = Math.max(5, customSettings.reminderMinutes) * 60_000;
+    reminderTimer = window.setTimeout(() => {
+      reminderTimer = undefined;
+      if (customSettings.reminderEnabled && !document.hidden && exitStartedAt === null) {
+        triggerHealthReminder();
+      }
+    }, waitMs);
+  }
+
+  function triggerHealthReminder(): void {
+    activeReminder = { kind: nextReminderKind, startedAt: performance.now() };
+    nextReminderKind = nextReminderKind === 'water' ? 'stretch' : 'water';
+    scheduleMotion();
+  }
+
+  function dismissHealthReminder(now = performance.now()): boolean {
+    if (!activeReminder) return false;
+    activeReminder = null;
+    reminderHitRect = null;
+    spawnParticles(particles, 'heart', 300, 120, 8, now);
+    floatingBubbles.push({
+      text: '打卡成功 💖',
+      x: 300,
+      y: 88,
+      startedAt: now,
+      durationMs: 2_100,
+      accent: '#fff3f8',
+    });
+    scheduleReminderTimer();
+    scheduleMotion();
+    return true;
+  }
+
+  function cycleExpression(now = performance.now()): void {
+    const kinds: CustomExpressionKind[] = ['starry', 'pout', 'teary'];
+    const kind = kinds[expressionIndex % kinds.length];
+    expressionIndex += 1;
+    customExpression = { kind, startedAt: now, durationMs: expressionDurationMs };
+    spawnParticles(particles, kind === 'starry' ? 'star' : 'heart', 300, 128, 5, now);
+    scheduleMotion();
+  }
+
+  function applyCustomSettings(next: CustomSettings): void {
+    customSettings = next;
+    workstation.keyboardSkin = next.keyboardSkin;
+    workstation.deskProp = next.deskProp;
+    if (!next.cameoEnabled) activeCameo = null;
+    if (!next.reminderEnabled) {
+      activeReminder = null;
+      reminderHitRect = null;
+    }
+    syncWebCustomControls();
+    scheduleCameoTimer();
+    scheduleReminderTimer();
+    scheduleMotion();
+  }
+
+  const themeSelect = document.querySelector<HTMLSelectElement>('#pet-theme');
+  const headAccSelect = document.querySelector<HTMLSelectElement>('#pet-head-acc');
+  const neckAccSelect = document.querySelector<HTMLSelectElement>('#pet-neck-acc');
+  const kbSkinSelect = document.querySelector<HTMLSelectElement>('#pet-kb-skin');
+  const deskPropSelect = document.querySelector<HTMLSelectElement>('#pet-desk-prop');
+  const btnCameo = document.querySelector<HTMLButtonElement>('#btn-cameo');
+  const btnReminder = document.querySelector<HTMLButtonElement>('#btn-reminder');
+  const btnExpr = document.querySelector<HTMLButtonElement>('#btn-expr');
+
+  function syncWebCustomControls(): void {
+    if (themeSelect) themeSelect.value = customSettings.theme;
+    if (headAccSelect) headAccSelect.value = customSettings.headAccessory;
+    if (neckAccSelect) neckAccSelect.value = customSettings.faceNeckAccessory;
+    if (kbSkinSelect) kbSkinSelect.value = customSettings.keyboardSkin;
+    if (deskPropSelect) deskPropSelect.value = customSettings.deskProp;
+  }
+
+  if (!tauri) {
+    syncWebCustomControls();
+    themeSelect?.addEventListener('change', () => {
+      const updated = saveCustomSettings(applyThemePreset(customSettings, themeSelect.value as ThemePreset));
+      applyCustomSettings(updated);
+    });
+    headAccSelect?.addEventListener('change', () => {
+      applyCustomSettings(saveCustomSettings({ ...customSettings, headAccessory: headAccSelect.value as HeadAccessory }));
+    });
+    neckAccSelect?.addEventListener('change', () => {
+      applyCustomSettings(saveCustomSettings({ ...customSettings, faceNeckAccessory: neckAccSelect.value as FaceNeckAccessory }));
+    });
+    kbSkinSelect?.addEventListener('change', () => {
+      applyCustomSettings(saveCustomSettings({ ...customSettings, keyboardSkin: kbSkinSelect.value as KeyboardSkin }));
+    });
+    deskPropSelect?.addEventListener('change', () => {
+      applyCustomSettings(saveCustomSettings({ ...customSettings, deskProp: deskPropSelect.value as DeskProp }));
+    });
+    btnCameo?.addEventListener('click', () => triggerPartnerCameo());
+    btnReminder?.addEventListener('click', () => triggerHealthReminder());
+    btnExpr?.addEventListener('click', () => cycleExpression());
+  }
+
+  subscribeCustomMessages((message) => {
+    if (message.type === 'settings') {
+      applyCustomSettings(message.settings);
+    } else if (message.type === 'summonCameo') {
+      triggerPartnerCameo();
+    } else if (message.type === 'triggerReminder') {
+      triggerHealthReminder();
+    }
+  });
+  scheduleCameoTimer();
+  scheduleReminderTimer();
 
   function clearKeyProjections(): void {
     if (canvasProjections.length) {
@@ -635,20 +827,52 @@ async function startBearScene(
     }
     const amount = isFishingVisible(fishing) ? fishing.amount : 0;
     const facing = gazeKey ? keyPosition(gazeKey, workstation.devicesFacePet).facing : 'left';
+    if (customExpression && now - customExpression.startedAt >= customExpression.durationMs) {
+      customExpression = null;
+    }
+    const extras: SceneExtras = {
+      headAccessory: customSettings.headAccessory,
+      faceNeckAccessory: customSettings.faceNeckAccessory,
+      expression: customExpression?.kind ?? null,
+      now,
+    };
+    const drawOverlayFX = () => {
+      if (activeCameo) {
+        const result = drawPartnerCameo(ctx, activeCameo, now);
+        if (!result.active) {
+          activeCameo = null;
+          cameoHitRect = null;
+        } else {
+          cameoHitRect = result.hitRect;
+        }
+      } else {
+        cameoHitRect = null;
+      }
+      drawParticles(ctx, particles, now);
+      drawFloatingBubbles(ctx, floatingBubbles, now);
+      if (activeReminder) {
+        reminderHitRect = drawHealthReminder(ctx, activeReminder, now);
+      } else {
+        reminderHitRect = null;
+      }
+    };
     if (characterSwitch) {
       headHitArea = null;
       fishingFrameVisible = false;
       drawCharacterSwitch(ctx, now - characterSwitch.startedAt, character, characterSwitch.to, facing, workstation);
+      drawOverlayFX();
       return;
     }
     if (cheekPinch.amount > 0) {
       fishingFrameVisible = false;
       headHitArea = drawCheekPinchFrame(ctx, workstation, character, cheekPinch);
+      drawOverlayFX();
       return;
     }
     fishingFrameVisible = amount >= fishingHandoff;
     if (deskIdle?.kind === 'makeup') {
       headHitArea = drawMakeupFrame(ctx, workstation, deskIdle.pose);
+      drawOverlayFX();
       return;
     }
     if (deskIdle?.kind === 'stretch') {
@@ -656,12 +880,15 @@ async function startBearScene(
       const chair = stretchChairMotion(chairMs);
       headHitArea = artwork
         ? drawStretchFrame(ctx, workstation, character, artwork, chair)
-        : drawBearScene(ctx, left.pose, right.pose, workstation, character, facing, headRub, sweatMotion, chair);
+        : drawBearScene(ctx, left.pose, right.pose, workstation, character, facing, headRub, sweatMotion, chair,
+          1, null, false, undefined, 0, extras);
+      drawOverlayFX();
       return;
     }
     if (!fishing || amount === 0) {
       headHitArea = drawBearScene(ctx, left.pose, right.pose, workstation, character, facing, headRub, sweatMotion,
-        undefined, 1, deskIdle, false, undefined, typingLean);
+        undefined, 1, deskIdle, false, undefined, typingLean, extras);
+      drawOverlayFX();
       return;
     }
 
@@ -679,10 +906,12 @@ async function startBearScene(
         headHitArea = drawFishingFrame(ctx, character, entryTime, 0);
         ctx.restore();
       }
+      drawOverlayFX();
       return;
     }
     headHitArea = drawBearScene(ctx, left.pose, right.pose, workstation, character, facing,
-      headRub, sweatMotion, fishingChairMotion(amount), 1, null, false, undefined, typingLean);
+      headRub, sweatMotion, fishingChairMotion(amount), 1, null, false, undefined, typingLean, extras);
+    drawOverlayFX();
   }
 
   function syncCharacter(): Character {
@@ -914,7 +1143,7 @@ async function startBearScene(
     const handsMoving = updateScene(seconds);
     const idleEntering = !document.hidden && activeIdle !== null
       && time - activeIdle.startedAt < idleEnterDuration(activeIdle.kind);
-    if (canvasProjections.length || keysMoving || handsMoving || sweat || idleExit || idleEntering || pendingSleep || characterSwitch || entranceStartedAt !== null || (exitStartedAt !== null && performance.now() - exitStartedAt < exitMs)) {
+    if (canvasProjections.length || keysMoving || handsMoving || sweat || idleExit || idleEntering || pendingSleep || characterSwitch || entranceStartedAt !== null || (exitStartedAt !== null && performance.now() - exitStartedAt < exitMs) || (!document.hidden && hasLiveVisualFX())) {
       frameId = requestAnimationFrame(animate);
     }
     else {
@@ -930,7 +1159,7 @@ async function startBearScene(
     updateScene(0, true);
     const idleEntering = !document.hidden && activeIdle !== null
       && performance.now() - activeIdle.startedAt < idleEnterDuration(activeIdle.kind);
-    if (canvasProjections.length || idleExit || idleEntering || pendingSleep || characterSwitch || entranceStartedAt !== null || exitStartedAt !== null) {
+    if (canvasProjections.length || idleExit || idleEntering || pendingSleep || characterSwitch || entranceStartedAt !== null || exitStartedAt !== null || (!document.hidden && hasLiveVisualFX())) {
       scheduleMotion();
     }
   }
@@ -990,9 +1219,43 @@ async function startBearScene(
     }, rapidKeyGapMs + sweatFadeMs);
   }
 
+  function isModifierCode(code: string): boolean {
+    return code === 'MetaLeft' || code === 'MetaRight' || code === 'ControlLeft' || code === 'ControlRight';
+  }
+
+  function maybeTriggerTypingEasterEgg(key: KeyPlacement): void {
+    const now = performance.now();
+    if (customSettings.keyboardSkin === 'christmas' && now - lastSnowAt > 240) {
+      lastSnowAt = now;
+      const pt = keyPoint(key, 0, workstation.devicesFacePet, workstation.keyboardLayout);
+      spawnParticles(particles, 'snow', pt.x, pt.y - 10, 2, now);
+    }
+    if (!customSettings.easterEggsEnabled || activeReminder) return;
+    if (now - lastShortcutBubbleAt < bubbleCooldownMs) return;
+
+    const isEnter = key.code === 'Enter' || key.code === 'NumpadEnter';
+    const isCopyPaste = heldModifiers.size > 0 && (key.code === 'KeyC' || key.code === 'KeyV');
+    if (!isEnter && !isCopyPaste) return;
+
+    lastShortcutBubbleAt = now;
+    floatingBubbles.push({
+      text: isEnter ? pickEnterPhrase() : pickCopyPastePhrase(),
+      x: 300,
+      y: 84,
+      startedAt: now,
+      durationMs: 2_000,
+      accent: isEnter ? '#fff9ee' : '#f3f8ff',
+    });
+    spawnParticles(particles, isEnter ? 'star' : 'heart', 300, 118, 5, now);
+  }
+
   function hold(source: string, key: KeyPlacement, fromKeyboard = false): void {
     if (inputs.has(source)) return;
-    if (fromKeyboard) recordKeyPress();
+    if (fromKeyboard) {
+      if (isModifierCode(key.code)) heldModifiers.add(key.code);
+      recordKeyPress();
+      maybeTriggerTypingEasterEgg(key);
+    }
     const motion = motions.get(key) ?? { key, holds: 0, progress: 0, completingTap: false, expandedMousePaw: false };
     inputs.set(source, motion);
     if (motion.holds++ > 0) {
@@ -1006,9 +1269,13 @@ async function startBearScene(
     motions.set(key, motion);
     if (projectionEnabled && !fishingFrameVisible && !characterSwitch && entranceStartedAt === null) {
       if (frameBuffer && nativeFrameEnabled) {
-        addCanvasKeyProjection(canvasProjections, key, character, workstation.devicesFacePet, workstation.keyboardLayout);
+        addCanvasKeyProjection(
+          canvasProjections, key, character, workstation.devicesFacePet, workstation.keyboardLayout, workstation.keyboardSkin,
+        );
       } else {
-        showKeyProjection(projectionLayer, key, character, workstation.devicesFacePet, workstation.keyboardLayout);
+        showKeyProjection(
+          projectionLayer, key, character, workstation.devicesFacePet, workstation.keyboardLayout, workstation.keyboardSkin,
+        );
       }
     }
     updateInput(motion);
@@ -1018,6 +1285,7 @@ async function startBearScene(
     const motion = inputs.get(source);
     if (!motion) return;
     inputs.delete(source);
+    if (isModifierCode(motion.key.code)) heldModifiers.delete(motion.key.code);
     if (--motion.holds === 0) {
       noteHandKey(motion.key, motion.expandedMousePaw);
       updateInput(motion);
@@ -1212,6 +1480,44 @@ async function startBearScene(
 
   if (!petWindow) canvas.addEventListener('pointerleave', () => canvas.classList.remove('head-rub-hover'));
 
+  function isInRect(rect: Rect | null, point: MousePosition): boolean {
+    if (!rect) return false;
+    return point.x >= rect.x
+      && point.x <= rect.x + rect.width
+      && point.y >= rect.y
+      && point.y <= rect.y + rect.height;
+  }
+
+  function isOnReminder(point: MousePosition): boolean {
+    return isInRect(reminderHitRect, point);
+  }
+
+  function isOnCameo(point: MousePosition): boolean {
+    return isInRect(cameoHitRect, point);
+  }
+
+  function hugPartnerCameo(point: MousePosition, now = performance.now()): boolean {
+    if (!activeCameo) return false;
+    activeCameo.huggedAt = now;
+    // Keep cameo visible at least 2.2s after hugging so the user enjoys the happy reaction
+    activeCameo.durationMs = Math.max(activeCameo.durationMs, now - activeCameo.startedAt + 2_200);
+    spawnParticles(particles, 'heart', point.x, point.y - 16, 10, now);
+    scheduleMotion();
+    return true;
+  }
+
+  canvas.addEventListener('dblclick', (event) => {
+    if (!inputEnabled || exitStartedAt !== null || !customSettings.easterEggsEnabled) return;
+    const box = canvas.getBoundingClientRect();
+    const point = {
+      x: (event.clientX - box.left) * scene.width / box.width,
+      y: (event.clientY - box.top) * scene.height / box.height,
+    };
+    if (isOnHead(point) || isOnCheek(point)) {
+      cycleExpression();
+    }
+  });
+
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || (event.ctrlKey && navigator.platform.startsWith('Mac')) || exitStartedAt !== null) return;
     if (!inputEnabled) {
@@ -1219,6 +1525,14 @@ async function startBearScene(
       return;
     }
     const point = scenePoint(event);
+    if (activeReminder && (isOnReminder(point) || isOnHead(point))) {
+      dismissHealthReminder();
+      return;
+    }
+    if (activeCameo && isOnCameo(point)) {
+      hugPartnerCameo(point);
+      return;
+    }
     const key = fishingFrameVisible || characterSwitch || entranceStartedAt !== null
       ? undefined : keyAtPoint(point.x, point.y, workstation.devicesFacePet, workstation.keyboardLayout);
     if (!key) {
@@ -1278,6 +1592,7 @@ async function startBearScene(
     // 失焦清空所有输入来源，防止系统把 keyup 送给其他窗口时留下压住的键。
     inputs.clear();
     motions.clear();
+    heldModifiers.clear();
     typingStartedAt = -Infinity;
     lastKeyPressAt = -Infinity;
     clearSweat();
@@ -1370,6 +1685,12 @@ async function startBearScene(
       stopCheekPinch(true);
       resetInput();
       clearKeyProjections();
+      window.clearTimeout(cameoTimer);
+      window.clearTimeout(reminderTimer);
+    } else {
+      scheduleCameoTimer();
+      scheduleReminderTimer();
+      if (hasLiveVisualFX()) scheduleMotion();
     }
     updateIdleScene();
   });

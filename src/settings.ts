@@ -1,6 +1,10 @@
 import './settings.css';
 import { tauri, type LinuxInputStatus, type MacosInputStatus, type PetPreferences, type PetSettings, type PreferenceChange } from './desktopApi';
 import { defaultKeyboardLayout, isKeyboardLayout } from './keyboard';
+import {
+  applyThemePreset, broadcastCustomAction, loadCustomSettings, saveCustomSettings,
+  type CustomSettings, type DeskProp, type FaceNeckAccessory, type HeadAccessory, type KeyboardSkin, type ThemePreset,
+} from './customization';
 
 const form = document.querySelector<HTMLFormElement>('#settings')!;
 const fields = document.querySelector<HTMLFieldSetElement>('#settings-fields')!;
@@ -216,5 +220,66 @@ form.addEventListener('change', (event) => {
   if (!change) return;
   saving = saving.then(() => savePreference(change));
 });
+
+const customTheme = document.querySelector<HTMLSelectElement>('#custom-theme')!;
+const customHeadAcc = document.querySelector<HTMLSelectElement>('#custom-head-acc')!;
+const customNeckAcc = document.querySelector<HTMLSelectElement>('#custom-neck-acc')!;
+const customKbSkin = document.querySelector<HTMLSelectElement>('#custom-kb-skin')!;
+const customDeskProp = document.querySelector<HTMLSelectElement>('#custom-desk-prop')!;
+const customEasterEggs = document.querySelector<HTMLInputElement>('#custom-easter-eggs')!;
+const customCameo = document.querySelector<HTMLInputElement>('#custom-cameo')!;
+const customReminder = document.querySelector<HTMLInputElement>('#custom-reminder')!;
+const customReminderMinutes = document.querySelector<HTMLSelectElement>('#custom-reminder-minutes')!;
+const customSummonCameo = document.querySelector<HTMLButtonElement>('#custom-summon-cameo')!;
+const customTestReminder = document.querySelector<HTMLButtonElement>('#custom-test-reminder')!;
+let customSettings: CustomSettings = loadCustomSettings();
+
+function displayCustomSettings(next: CustomSettings): void {
+  customSettings = next;
+  customTheme.value = next.theme;
+  customHeadAcc.value = next.headAccessory;
+  customNeckAcc.value = next.faceNeckAccessory;
+  customKbSkin.value = next.keyboardSkin;
+  customDeskProp.value = next.deskProp;
+  customEasterEggs.checked = next.easterEggsEnabled;
+  customCameo.checked = next.cameoEnabled;
+  customReminder.checked = next.reminderEnabled;
+  customReminderMinutes.value = String(next.reminderMinutes);
+}
+
+function updateCustomSettings(next: CustomSettings): void {
+  displayCustomSettings(saveCustomSettings(next));
+}
+
+customTheme.addEventListener('change', () => {
+  updateCustomSettings(applyThemePreset(customSettings, customTheme.value as ThemePreset));
+});
+customHeadAcc.addEventListener('change', () => {
+  updateCustomSettings({ ...customSettings, headAccessory: customHeadAcc.value as HeadAccessory });
+});
+customNeckAcc.addEventListener('change', () => {
+  updateCustomSettings({ ...customSettings, faceNeckAccessory: customNeckAcc.value as FaceNeckAccessory });
+});
+customKbSkin.addEventListener('change', () => {
+  updateCustomSettings({ ...customSettings, keyboardSkin: customKbSkin.value as KeyboardSkin });
+});
+customDeskProp.addEventListener('change', () => {
+  updateCustomSettings({ ...customSettings, deskProp: customDeskProp.value as DeskProp });
+});
+customEasterEggs.addEventListener('change', () => {
+  updateCustomSettings({ ...customSettings, easterEggsEnabled: customEasterEggs.checked });
+});
+customCameo.addEventListener('change', () => {
+  updateCustomSettings({ ...customSettings, cameoEnabled: customCameo.checked });
+});
+customReminder.addEventListener('change', () => {
+  updateCustomSettings({ ...customSettings, reminderEnabled: customReminder.checked });
+});
+customReminderMinutes.addEventListener('change', () => {
+  updateCustomSettings({ ...customSettings, reminderMinutes: Number(customReminderMinutes.value) });
+});
+customSummonCameo.addEventListener('click', () => broadcastCustomAction('summonCameo'));
+customTestReminder.addEventListener('click', () => broadcastCustomAction('triggerReminder'));
+displayCustomSettings(customSettings);
 
 void loadSettings();

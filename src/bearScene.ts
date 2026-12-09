@@ -14,6 +14,18 @@ import {
 import { clamp, clipAboveKeyboard, mix, oval, smoothStep } from './drawUtils';
 import { drawWhistleEye, drawWhistleMouth, drawWhistleNotes } from './whistle';
 import { drawNosePickEye, drawNosePickMouth, drawNosePickPaw } from './nosePick';
+import type { DeskProp, FaceNeckAccessory, HeadAccessory, KeyboardSkin } from './customization';
+import {
+  drawCustomExpression, drawDeskProp, drawFaceGlasses, drawHeadAccessory, drawNeckAccessory,
+  type CustomExpressionKind,
+} from './accessories';
+
+export interface SceneExtras {
+  headAccessory?: HeadAccessory;
+  faceNeckAccessory?: FaceNeckAccessory;
+  expression?: CustomExpressionKind | null;
+  now?: number;
+}
 
 export const scene = { width: 600, height: 500 };
 
@@ -277,7 +289,7 @@ function drawHead(
   ctx: CanvasRenderingContext2D, left: PawPose, right: PawPose | null,
   bothExtended: number, neckLift: number, character: Character, facing: Facing, rub: HeadRubMotion,
   sweat: SweatMotion | null, bodyPaths: readonly Path2D[] | undefined, gather = 0, align = 0,
-  deskIdle?: BearIdlePose | null, gazeOffset?: Point,
+  deskIdle?: BearIdlePose | null, gazeOffset?: Point, extras?: SceneExtras,
 ): HeadRenderResult {
   const rightReach = right?.reach ?? 0;
   const rightTurn = rightReach * (right?.headTurn ?? 0);
@@ -409,8 +421,11 @@ function drawHead(
       ctx.rotate((mirrored ? -0.12 : 0.12) * gather);
       ctx.translate(-111, -109);
     }
+    const hasCustomExpr = Boolean(extras?.expression) && !whistle && !nosePick && !sleep && !tea && !boba;
     ctx.lineWidth = 2.9;
-    if (whistle) {
+    if (hasCustomExpr && extras?.expression) {
+      drawCustomExpression(ctx, extras.expression, centered, extras.now ?? performance.now());
+    } else if (whistle) {
       drawWhistleEye(ctx, 84.5, centered ? 109 : 108.5, whistle);
       drawWhistleEye(ctx, 137.5, centered ? 109 : 109.5, whistle);
     } else if (nosePick) {
@@ -430,7 +445,9 @@ function drawHead(
       oval(ctx, 137.5, centered ? 109 : 109.5, centered ? 7 : 7.1, 7.2);
     }
     if (phone && phone.browAlpha > 0.01) drawPhoneBrows(ctx, phone.browAlpha);
-    if (whistle) {
+    if (hasCustomExpr) {
+      // Mouth already rendered by drawCustomExpression
+    } else if (whistle) {
       drawWhistleMouth(ctx, smile, whistle);
     } else if (nosePick) {
       drawNosePickMouth(ctx, smile, nosePick.expression);
@@ -447,6 +464,9 @@ function drawHead(
     } else if (!boba || boba.mouthLatch < 0.5) {
       ctx.stroke(smile);
     }
+    if (extras?.faceNeckAccessory) {
+      drawFaceGlasses(ctx, extras.faceNeckAccessory, centered, extras.now ?? performance.now());
+    }
     ctx.restore();
   }
   if (sweat && sweat.opacity > 0) drawSweat(ctx, sweat);
@@ -462,6 +482,9 @@ function drawHead(
     ctx.stroke(rubMouth);
     ctx.restore();
     drawRubbingPaw(ctx, rub, character);
+  }
+  if (extras?.headAccessory) {
+    drawHeadAccessory(ctx, extras.headAccessory, extras.now ?? performance.now(), centered);
   }
   if (whistle) drawWhistleNotes(ctx, whistle, 1 - rub.amount);
   ctx.restore();
@@ -762,17 +785,20 @@ export interface Workstation {
   mouse: MousePosition;
   devicesFacePet: boolean;
   keyboardLayout: KeyboardLayout;
+  keyboardSkin?: KeyboardSkin;
+  deskProp?: DeskProp;
 }
 
 export function drawWorkstation(
-  ctx: CanvasRenderingContext2D, { pressDepths, mouse, devicesFacePet, keyboardLayout }: Workstation,
-  character: Character, opacity = 1,
+  ctx: CanvasRenderingContext2D, { pressDepths, mouse, devicesFacePet, keyboardLayout, keyboardSkin = 'default', deskProp = 'none' }: Workstation,
+  character: Character, opacity = 1, now = performance.now(),
 ): void {
   if (opacity === 0) return;
   ctx.save();
   ctx.globalAlpha *= opacity;
-  drawKeyboard(ctx, pressDepths, character, devicesFacePet, keyboardLayout);
+  drawKeyboard(ctx, pressDepths, character, devicesFacePet, keyboardLayout, keyboardSkin, now);
   drawMouse(ctx, mouse, character === '一二', devicesFacePet);
+  drawDeskProp(ctx, deskProp, now);
   ctx.restore();
 }
 
@@ -780,7 +806,7 @@ export function drawBearScene(
   ctx: CanvasRenderingContext2D, leftMotion: PawMotion | null, rightMotion: PawMotion | null,
   workstation: Workstation, character: Character, facing: Facing, rub: HeadRubMotion,
   sweat: SweatMotion | null, chair?: ChairMotion, workstationOpacity = 1, deskIdle?: BearIdlePose | null,
-  characterOnly = false, gazeOffset?: Point, typingLean = 0,
+  characterOnly = false, gazeOffset?: Point, typingLean = 0, extras?: SceneExtras,
 ): HeadHitArea {
   const { mouse } = workstation;
   const seatBlend = chair?.seatBlend ?? 0;
@@ -937,6 +963,13 @@ export function drawBearScene(
     ctx.fill(collar);
     ctx.restore();
   }
+  if (extras?.faceNeckAccessory && extras.faceNeckAccessory !== 'none' && collarVis > 0.01) {
+    ctx.save();
+    ctx.globalAlpha *= collarVis;
+    ctx.translate(rub.x * 0.065 + torsoDx, -neckLift + Math.min(0, rub.y * 0.075) + torsoDy);
+    drawNeckAccessory(ctx, extras.faceNeckAccessory, extras.now ?? performance.now());
+    ctx.restore();
+  }
   if (chair && seatBlend > 0 && chair.scoop < 0.44) {
     ctx.save();
     ctx.transform(seatedScale.a, 0, 0, seatedScale.d, seatedScale.e, seatedScale.f);
@@ -949,7 +982,7 @@ export function drawBearScene(
   // 桌面固定在键盘所在的位置，椅子带着角色移动，脚抬过桌沿才画到前面。
   if (!characterOnly) {
     if (chair && chair.desk > 0) drawFishingDesk(ctx, chair.desk);
-    drawWorkstation(ctx, workstation, character, workstationOpacity * (1 - (chair?.desk ?? 0)));
+    drawWorkstation(ctx, workstation, character, workstationOpacity * (1 - (chair?.desk ?? 0)), extras?.now ?? performance.now());
   }
 
   ctx.save();
@@ -969,7 +1002,7 @@ export function drawBearScene(
     ctx.restore();
   }
   const head = drawHead(ctx, left, right, bothExtended, neckLift, character, headFacing, rub, sweat, bodyPaths,
-    chair?.swivel ?? 0, chair?.headAlign, deskIdle, gazeOffset);
+    chair?.swivel ?? 0, chair?.headAlign, deskIdle, gazeOffset, extras);
   ctx.restore();
   if (nosePick) {
     ctx.save();

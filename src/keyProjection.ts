@@ -1,12 +1,16 @@
 import { scene, type Character } from './bearScene';
+import type { KeyboardSkin } from './customization';
 import { createKeycapProjection, type KeyboardLayout, type KeyPlacement } from './keyboard';
 
 const maxProjections = 6;
 
 export function showKeyProjection(
-  layer: HTMLElement, key: KeyPlacement, character: Character, devicesFacePet: boolean, keyboardLayout: KeyboardLayout,
+  layer: HTMLElement, key: KeyPlacement, character: Character, devicesFacePet: boolean,
+  keyboardLayout: KeyboardLayout, keyboardSkin: KeyboardSkin = 'default',
 ): void {
-  const { canvas, center, width, light } = createKeycapProjection(key, character, devicesFacePet, keyboardLayout);
+  const { canvas, center, width, light } = createKeycapProjection(
+    key, character, devicesFacePet, keyboardLayout, keyboardSkin,
+  );
   const origin = document.createElement('span');
   origin.className = 'key-projection-origin';
   origin.style.left = `${center.x / scene.width * 100}%`;
@@ -14,7 +18,16 @@ export function showKeyProjection(
   origin.style.setProperty('--key-width', String(key.width));
   origin.style.setProperty('--keycap-width', `${width / scene.width * 100}cqw`);
   if (key.code === 'Space') origin.style.setProperty('--keycap-scale', '1.35');
-  if (character === '一二') {
+  if (keyboardSkin === 'christmas') {
+    origin.style.setProperty('--beam', '#ffe49e');
+    origin.style.setProperty('--beam-shadow', '#f0a84c');
+  } else if (keyboardSkin === 'obsidian') {
+    origin.style.setProperty('--beam', '#f5ce78');
+    origin.style.setProperty('--beam-shadow', '#c89538');
+  } else if (keyboardSkin === 'wood') {
+    origin.style.setProperty('--beam', '#f5d29c');
+    origin.style.setProperty('--beam-shadow', '#c78c4e');
+  } else if (character === '一二') {
     origin.style.setProperty('--beam', light.released);
     origin.style.setProperty('--beam-shadow', light.pressed);
   }
@@ -41,14 +54,23 @@ export function addCanvasKeyProjection(
   character: Character,
   devicesFacePet: boolean,
   keyboardLayout: KeyboardLayout,
+  keyboardSkin: KeyboardSkin = 'default',
 ): void {
-  const cap = createKeycapProjection(key, character, devicesFacePet, keyboardLayout);
+  const cap = createKeycapProjection(key, character, devicesFacePet, keyboardLayout, keyboardSkin);
   if (projections.length >= maxProjections) projections.shift();
+  const beam = keyboardSkin === 'christmas' ? '#ffe49e'
+    : keyboardSkin === 'obsidian' ? '#f5ce78'
+    : keyboardSkin === 'wood' ? '#f5d29c'
+    : character === '一二' ? cap.light.released : '#fff';
+  const shadow = keyboardSkin === 'christmas' ? '#f0a84c'
+    : keyboardSkin === 'obsidian' ? '#c89538'
+    : keyboardSkin === 'wood' ? '#c78c4e'
+    : character === '一二' ? cap.light.pressed : '#adbac8';
   projections.push({
     key,
     cap,
-    beam: character === '一二' ? cap.light.released : '#fff',
-    shadow: character === '一二' ? cap.light.pressed : '#adbac8',
+    beam,
+    shadow,
     startedAt: performance.now(),
   });
 }

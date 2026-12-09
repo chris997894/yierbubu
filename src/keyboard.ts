@@ -1,3 +1,5 @@
+import type { KeyboardSkin } from './customization';
+
 type KeyColor = 'base' | 'primary' | 'secondary' | 'accent';
 type Hand = 'left' | 'right';
 export type Facing = 'left' | 'center' | 'right';
@@ -46,7 +48,19 @@ interface BuiltLayout {
 
 const secondaryHighlight = { released: '#b7dfdf', pressed: '#87cacb' };
 
-const palettes = {
+type KeyboardPalette = {
+  ink: string;
+  label?: string;
+  frame: string;
+  deck: string;
+  side: string;
+  base: { released: string; pressed: string };
+  primary: { released: string; pressed: string };
+  secondary: { released: string; pressed: string };
+  accent: { released: string; pressed: string };
+};
+
+const palettes: Record<'一二' | '布布', KeyboardPalette> = {
   一二: {
     ink: '#58342c', frame: '#edc584', deck: '#f7e7da', side: '#e7d7ca',
     base: { released: '#fffdf6', pressed: '#e0d1c4' },
@@ -62,6 +76,34 @@ const palettes = {
     accent: { released: '#fff0ae', pressed: '#eacb79' },
   },
 };
+
+const skinPalettes: Record<Exclude<KeyboardSkin, 'default'>, KeyboardPalette> = {
+  christmas: {
+    ink: '#582924', frame: '#d9a44c', deck: '#f7efe3', side: '#dfd2c3',
+    base: { released: '#fffcf7', pressed: '#e8ddd0' },
+    primary: { released: '#e0585d', pressed: '#c63f45' },
+    secondary: { released: '#72bd90', pressed: '#53a273' },
+    accent: { released: '#f6d074', pressed: '#e4b752' },
+  },
+  obsidian: {
+    ink: '#221d1f', label: '#f5efe6', frame: '#2a2426', deck: '#3b3437', side: '#231e20',
+    base: { released: '#4a4245', pressed: '#383235' },
+    primary: { released: '#e5b55c', pressed: '#cc9b41' },
+    secondary: { released: '#686066', pressed: '#524b50' },
+    accent: { released: '#f3d085', pressed: '#dbb463' },
+  },
+  wood: {
+    ink: '#482818', frame: '#7d4d2c', deck: '#b47a49', side: '#946239',
+    base: { released: '#f7ebd8', pressed: '#e2d0b6' },
+    primary: { released: '#c67d47', pressed: '#ab6634' },
+    secondary: { released: '#8ca17d', pressed: '#738965' },
+    accent: { released: '#e6b86a', pressed: '#d2a150' },
+  },
+};
+
+function paletteFor(character: keyof typeof palettes, skin: KeyboardSkin = 'default'): KeyboardPalette {
+  return skin === 'default' ? palettes[character] : skinPalettes[skin];
+}
 
 const punctuationCodes: Record<string, string> = {
   '`': 'Backquote', '-': 'Minus', '=': 'Equal', '[': 'BracketLeft', ']': 'BracketRight',
@@ -491,14 +533,15 @@ function keyFontSize(key: KeyPlacement): number {
 
 function drawKeycap(
   ctx: CanvasRenderingContext2D, key: KeyPlacement, { x, y }: KeyPosition,
-  palette: (typeof palettes)[keyof typeof palettes], depth: number, devicesFacePet: boolean,
+  palette: KeyboardPalette, depth: number, devicesFacePet: boolean,
+  skin: KeyboardSkin = 'default', now = 0,
 ): void {
   const pressed = capDepth * depth;
   // 键帽侧壁的位置固定，上表面和字一起下移。按到底时露出的侧壁消失。
   roundedBox(ctx, x, y + capDepth, key.width, key.height, 5, palette.side, 1.5);
   const fill = palette[key.fill ?? 'base'];
   roundedBox(ctx, x, y + pressed, key.width, key.height, 5, pressed > 0 ? fill.pressed : fill.released, 1.7);
-  ctx.fillStyle = palette.ink;
+  ctx.fillStyle = palette.label ?? palette.ink;
   ctx.font = `700 ${keyFontSize(key)}px system-ui, sans-serif`;
   const labelX = x + key.width / 2;
   const labelY = y + pressed + key.height / 2;
@@ -516,7 +559,7 @@ function drawKeycap(
 
 export function createKeycapProjection(
   key: KeyPlacement, character: keyof typeof palettes, devicesFacePet: boolean,
-  layout: KeyboardLayout = defaultKeyboardLayout,
+  layout: KeyboardLayout = defaultKeyboardLayout, skin: KeyboardSkin = 'default',
 ) {
   const { projection } = layouts[layout];
   const canvas = document.createElement('canvas');
@@ -528,7 +571,7 @@ export function createKeycapProjection(
   canvas.width = Math.ceil(width * resolution);
   canvas.height = Math.ceil(height * resolution);
   const ctx = canvas.getContext('2d')!;
-  const palette = palettes[character];
+  const palette = paletteFor(character, skin);
   ctx.scale(resolution, resolution);
   ctx.translate(margin - projection.c * depth, margin);
   ctx.transform(projection.a, projection.b, projection.c, projection.d, 0, 0);
@@ -539,29 +582,53 @@ export function createKeycapProjection(
   ctx.strokeStyle = palette.ink;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  drawKeycap(ctx, key, position, palette, 0, devicesFacePet);
+  drawKeycap(ctx, key, position, palette, 0, devicesFacePet, skin, performance.now());
   const center = projection.transformPoint({ x: x + key.width / 2, y: y + key.height / 2 + 1 });
   return { canvas, center, width, light: palette.primary };
 }
 
 export function drawKeyboard(
   ctx: CanvasRenderingContext2D, pressDepths: ReadonlyMap<KeyPlacement, number>, character: keyof typeof palettes,
-  devicesFacePet: boolean, layout: KeyboardLayout = defaultKeyboardLayout,
+  devicesFacePet: boolean, layout: KeyboardLayout = defaultKeyboardLayout, skin: KeyboardSkin = 'default', now = 0,
 ): void {
   const { deckWidth, deckHeight, projection, positions } = layouts[layout];
-  const palette = palettes[character];
+  const palette = paletteFor(character, skin);
   ctx.save();
   ctx.transform(projection.a, projection.b, projection.c, projection.d, projection.e, projection.f);
   ctx.lineJoin = 'round';
   ctx.strokeStyle = palette.ink;
 
-  roundedBox(ctx, 0, 6, deckWidth, deckHeight, 15, palette.frame, 3.6);
+  if (skin === 'obsidian') {
+    ctx.save();
+    ctx.shadowColor = 'rgba(242, 193, 90, 0.35)';
+    ctx.shadowBlur = 10;
+    roundedBox(ctx, 0, 6, deckWidth, deckHeight, 15, palette.frame, 3.6);
+    ctx.restore();
+  } else {
+    roundedBox(ctx, 0, 6, deckWidth, deckHeight, 15, palette.frame, 3.6);
+  }
   roundedBox(ctx, 0, 0, deckWidth, deckHeight, 15, palette.deck, 3.2);
+
+  if (skin === 'wood') {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(2, 2, deckWidth - 4, deckHeight - 4, 13);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(88, 44, 18, 0.18)';
+    ctx.lineWidth = 2;
+    for (let gy = 14; gy < deckHeight; gy += 18) {
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.bezierCurveTo(deckWidth * 0.35, gy - 4, deckWidth * 0.65, gy + 4, deckWidth, gy);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const key of positions) {
-    drawKeycap(ctx, key, keyPosition(key, devicesFacePet), palette, pressDepths.get(key) ?? 0, devicesFacePet);
+    drawKeycap(ctx, key, keyPosition(key, devicesFacePet), palette, pressDepths.get(key) ?? 0, devicesFacePet, skin, now);
   }
 
   ctx.restore();
