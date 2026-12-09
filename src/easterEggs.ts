@@ -440,7 +440,7 @@ export function drawHealthReminder(
 ): Rect {
   const age = now - reminder.startedAt;
   const enter = smoothStep(age / 380);
-  const floatY = Math.sin(age / 420) * 3.5;
+  const floatY = age < 520 ? Math.sin((age / 520) * Math.PI) * -5 : 0;
 
   const text = reminder.kind === 'water'
     ? '💧 该喝水啦！'

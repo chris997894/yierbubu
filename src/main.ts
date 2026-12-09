@@ -425,15 +425,12 @@ async function startBearScene(
   let nextReminderKind: ReminderKind = 'water';
 
   function hasLiveVisualFX(): boolean {
+    const now = performance.now();
     return floatingBubbles.length > 0
       || particles.length > 0
       || activeCameo !== null
-      || activeReminder !== null
-      || customExpression !== null
-      || customSettings.headAccessory !== 'none'
-      || customSettings.faceNeckAccessory === 'scarf'
-      || customSettings.faceNeckAccessory === 'sunglasses'
-      || customSettings.deskProp !== 'none';
+      || (activeReminder !== null && now - activeReminder.startedAt < 550)
+      || customExpression !== null;
   }
 
   function scheduleCameoTimer(): void {
