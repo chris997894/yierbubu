@@ -11,11 +11,15 @@ interface PetMenuState {
 const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
 const pause = document.querySelector<HTMLButtonElement>('#pause')!;
 const summonCameo = document.querySelector<HTMLButtonElement>('#summon-cameo');
+const summonMassage = document.querySelector<HTMLButtonElement>('#summon-massage');
 
 function applyCharacter(character: Character) {
   document.documentElement.dataset.character = character;
   if (summonCameo) {
     summonCameo.textContent = character === '一二' ? '喊布布来探班' : '喊一二来探班';
+  }
+  if (summonMassage) {
+    summonMassage.textContent = character === '一二' ? '喊布布来捶腿' : '喊一二来捶背';
   }
 }
 
@@ -40,6 +44,11 @@ for (const item of items) {
   item.addEventListener('click', () => {
     if (item.dataset.action === 'summonCameo') {
       broadcastCustomAction('summonCameo');
+      dismiss();
+      return;
+    }
+    if (item.dataset.action === 'summonMassage') {
+      broadcastCustomAction('summonMassage');
       dismiss();
       return;
     }

@@ -18,6 +18,9 @@ import {
   pickCameoKind, pickCopyPastePhrase, pickEnterPhrase, spawnParticles,
   type FloatingBubble, type HealthReminderState, type PartnerCameo, type Rect, type ReminderKind, type SceneParticle,
 } from './easterEggs';
+import {
+  drawMassageScene, massageBaseTransition, massageDurationMs, type MassageCameoState,
+} from './massageCameo';
 import { drawFishingFrame, fishingEntryFrame, fishingFrameMs } from './fishing';
 import { fishingChairMotion, fishingEnterMs, fishingHandoff } from './fishingChairMotion';
 import { smoothStep } from './drawUtils';
@@ -418,6 +421,8 @@ async function startBearScene(
   let expressionIndex = 0;
   let activeCameo: PartnerCameo | null = null;
   let cameoHitRect: Rect | null = null;
+  let activeMassage: MassageCameoState | null = null;
+  let massageHitRect: Rect | null = null;
   let cameoTimer: number | undefined;
   let activeReminder: HealthReminderState | null = null;
   let reminderHitRect: Rect | null = null;
@@ -429,6 +434,7 @@ async function startBearScene(
     return floatingBubbles.length > 0
       || particles.length > 0
       || activeCameo !== null
+      || activeMassage !== null
       || (activeReminder !== null && now - activeReminder.startedAt < 550)
       || customExpression !== null;
   }
@@ -447,8 +453,34 @@ async function startBearScene(
     }, wait);
   }
 
+  function triggerMassageCameo(): void {
+    if (characterSwitch) {
+      character = selectedCharacter;
+      characterSwitch = null;
+      updateSceneLabel();
+    }
+    const current = selectedCharacter;
+    const partner: Character = current === '一二' ? '布布' : '一二';
+    activeCameo = null;
+    cameoHitRect = null;
+    activeMassage = {
+      worker: current,
+      partner,
+      startedAt: performance.now(),
+      durationMs: massageDurationMs,
+    };
+    scheduleMotion();
+  }
+
   function triggerPartnerCameo(): void {
-    const partner: Character = character === '一二' ? '布布' : '一二';
+    if (Math.random() < 0.4) {
+      triggerMassageCameo();
+      return;
+    }
+    const current = selectedCharacter;
+    const partner: Character = current === '一二' ? '布布' : '一二';
+    activeMassage = null;
+    massageHitRect = null;
     activeCameo = {
       partner,
       kind: pickCameoKind(),
@@ -525,6 +557,7 @@ async function startBearScene(
   const kbSkinSelect = document.querySelector<HTMLSelectElement>('#pet-kb-skin');
   const deskPropSelect = document.querySelector<HTMLSelectElement>('#pet-desk-prop');
   const btnCameo = document.querySelector<HTMLButtonElement>('#btn-cameo');
+  const btnMassage = document.querySelector<HTMLButtonElement>('#btn-massage');
   const btnReminder = document.querySelector<HTMLButtonElement>('#btn-reminder');
   const btnExpr = document.querySelector<HTMLButtonElement>('#btn-expr');
 
@@ -555,6 +588,7 @@ async function startBearScene(
       applyCustomSettings(saveCustomSettings({ ...customSettings, deskProp: deskPropSelect.value as DeskProp }));
     });
     btnCameo?.addEventListener('click', () => triggerPartnerCameo());
+    btnMassage?.addEventListener('click', () => triggerMassageCameo());
     btnReminder?.addEventListener('click', () => triggerHealthReminder());
     btnExpr?.addEventListener('click', () => cycleExpression());
   }
@@ -564,6 +598,8 @@ async function startBearScene(
       applyCustomSettings(message.settings);
     } else if (message.type === 'summonCameo') {
       triggerPartnerCameo();
+    } else if (message.type === 'summonMassage') {
+      triggerMassageCameo();
     } else if (message.type === 'triggerReminder') {
       triggerHealthReminder();
     }
@@ -853,6 +889,41 @@ async function startBearScene(
         reminderHitRect = null;
       }
     };
+    if (activeMassage) {
+      if (now - activeMassage.startedAt >= activeMassage.durationMs) {
+        activeMassage = null;
+        massageHitRect = null;
+      } else {
+        const base = massageBaseTransition(activeMassage, now);
+        if (base.opacity > 0.01) {
+          ctx.save();
+          ctx.globalAlpha *= base.opacity;
+          ctx.translate(scene.width / 2, scene.height * 0.85 + base.offsetY);
+          ctx.scale(base.scale, base.scale);
+          ctx.translate(-scene.width / 2, -scene.height * 0.85);
+          drawBearScene(ctx, left.pose, right.pose, workstation, character, facing, headRub, sweatMotion,
+            undefined, 1, null, false, undefined, typingLean, extras);
+          ctx.restore();
+        }
+        const mRes = drawMassageScene(ctx, activeMassage, now);
+        if (!mRes.active) {
+          activeMassage = null;
+          massageHitRect = null;
+        } else {
+          massageHitRect = mRes.hitRect;
+        }
+        drawParticles(ctx, particles, now);
+        drawFloatingBubbles(ctx, floatingBubbles, now);
+        if (activeReminder) {
+          reminderHitRect = drawHealthReminder(ctx, activeReminder, now);
+        } else {
+          reminderHitRect = null;
+        }
+        headHitArea = null;
+        fishingFrameVisible = false;
+        return;
+      }
+    }
     if (characterSwitch) {
       headHitArea = null;
       fishingFrameVisible = false;
@@ -1528,6 +1599,14 @@ async function startBearScene(
     }
     if (activeCameo && isOnCameo(point)) {
       hugPartnerCameo(point);
+      return;
+    }
+    if (activeMassage && isInRect(massageHitRect, point)) {
+      const now = performance.now();
+      activeMassage.huggedAt = now;
+      activeMassage.durationMs = Math.max(activeMassage.durationMs, now - activeMassage.startedAt + 2_200);
+      spawnParticles(particles, 'heart', point.x, point.y - 20, 10, now);
+      scheduleMotion();
       return;
     }
     const key = fishingFrameVisible || characterSwitch || entranceStartedAt !== null

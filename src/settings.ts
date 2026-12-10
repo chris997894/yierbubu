@@ -231,6 +231,7 @@ const customCameo = document.querySelector<HTMLInputElement>('#custom-cameo')!;
 const customReminder = document.querySelector<HTMLInputElement>('#custom-reminder')!;
 const customReminderMinutes = document.querySelector<HTMLSelectElement>('#custom-reminder-minutes')!;
 const customSummonCameo = document.querySelector<HTMLButtonElement>('#custom-summon-cameo')!;
+const customSummonMassage = document.querySelector<HTMLButtonElement>('#custom-summon-massage')!;
 const customTestReminder = document.querySelector<HTMLButtonElement>('#custom-test-reminder')!;
 let customSettings: CustomSettings = loadCustomSettings();
 
@@ -279,6 +280,7 @@ customReminderMinutes.addEventListener('change', () => {
   updateCustomSettings({ ...customSettings, reminderMinutes: Number(customReminderMinutes.value) });
 });
 customSummonCameo.addEventListener('click', () => broadcastCustomAction('summonCameo'));
+customSummonMassage.addEventListener('click', () => broadcastCustomAction('summonMassage'));
 customTestReminder.addEventListener('click', () => broadcastCustomAction('triggerReminder'));
 displayCustomSettings(customSettings);
 

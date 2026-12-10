@@ -70,6 +70,7 @@ const CHANNEL_NAME = 'yierbubu-custom-channel';
 export type CustomBroadcastMessage =
   | { type: 'settings'; settings: CustomSettings }
   | { type: 'summonCameo' }
+  | { type: 'summonMassage' }
   | { type: 'triggerReminder' };
 
 const headAccessories: readonly HeadAccessory[] = ['none', 'santaHat', 'cap'];
@@ -152,7 +153,7 @@ export function saveCustomSettings(settings: CustomSettings): CustomSettings {
   return clean;
 }
 
-export function broadcastCustomAction(type: 'summonCameo' | 'triggerReminder'): void {
+export function broadcastCustomAction(type: 'summonCameo' | 'summonMassage' | 'triggerReminder'): void {
   getChannel()?.postMessage({ type } satisfies CustomBroadcastMessage);
 }
 
